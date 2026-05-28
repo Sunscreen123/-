@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>跑道形组合图形分析器 | 周长守恒变换计算（宽度自动跟随）</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif;
+            background: linear-gradient(135deg, #1e2a3a 0%, #2c3e50 50%, #1a2632 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 30px 20px;
+            position: relative;
+            overflow-x: auto;
+        }
+        
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.04'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 0;
+        }
+        
+        .container {
+            background: rgba(255, 255, 255, 0.97);
+            border-radius: 32px;
+            box-shadow: 0 25px 55px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255,255,255,0.2);
+            padding: 35px 40px;
+            max-width: 1400px;
+            width: 100%;
+            position: relative;
+            z-index: 1;
+            backdrop-filter: blur(1px);
+        }
+        
+        h1 {
+            text-align: center;
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 30px;
+            font-size: 32px;
+            font-weight: 700;
+            letter-spacing: -0.3px;
+        }
+        
+        .content {
+            display: grid;
+            grid-template-columns: 1.3fr 1fr;
+            gap: 40px;
+            align-items: start;
+        }
+        
+        .canvas-wrapper {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: #f0f2f8;
+            border-radius: 28px;
+            padding: 20px;
+            min-height: 460px;
+            box-shadow: inset 0 1px 4px rgba(0,0,0,0.02), 0 12px 24px rgba(0,0,0,0.1);
+            position: relative;
+            overflow: auto;
+        }
+        
+        canvas {
+            display: block;
+            box-shadow: 0 6px 14px rgba(0,0,0,0.08);
+            border-radius: 20px;
+            background: #ffffff;
+            max-width: 100%;
+            height: auto;
+            transition: all 0.2s;
+        }
+        
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+        
+        .param-card {
+            background: rgba(42, 82, 152, 0.04);
+            border-radius: 24px;
+            padding: 20px 24px;
+            border: 1px solid rgba(42, 82, 152, 0.2);
+            transition: all 0.2s;
+        }
+        
+        .param-title {
+            font-weight: 700;
+            font-size: 18px;
+            margin-bottom: 16px;
+            color: #1e2f4e;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-left: 5px solid #2a5298;
+            padding-left: 14px;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 18px;
+        }
+        
+        .control-group label {
+            font-weight: 600;
+            color: #1e2f4e;
+            font-size: 14px;
+            letter-spacing: 0.2px;
+        }
+        
+        select, input[type="number"], input[type="text"] {
+            background: white;
+            border: 1.5px solid #cfdfed;
+            border-radius: 18px;
+            padding: 10px 16px;
+            font-size: 14px;
+            font-weight: 500;
+            color: #0f2b3d;
+            transition: all 0.2s;
+            cursor: pointer;
+            outline: none;
+            font-family: inherit;
+        }
+        
+        input[readonly] {
+            background-color: #f5f7fb;
+            cursor: default;
+            color: #2c3e50;
+            border-color: #d4e0ec;
+        }
+        
+        select:focus, input[type="number"]:focus, input[type="text"]:focus {
+            border-color: #2a5298;
+            box-shadow: 0 0 0 3px rgba(42, 82, 152, 0.2);
+        }
+        
+        button {
+            background: linear-gradient(105deg, #1e3c72 0%, #2a5298 100%);
+            border: none;
+            border-radius: 44px;
+            padding: 12px 20px;
+            color: white;
+            font-weight: 700;
+            font-size: 15px;
+            cursor: pointer;
+            transition: all 0.25s;
+            box-shadow: 0 8px 18px rgba(30, 60, 114, 0.3);
+            margin-top: 8px;
+            width: 100%;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 24px rgba(30, 60, 114, 0.4);
+        }
+        
+        .info-box {
+            background: linear-gradient(115deg, #eef3fc 0%, #ffffff 100%);
+            padding: 20px 22px;
+            border-radius: 24px;
+            border: 1px solid #cbdde9;
+        }
+        
+        .info-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            font-size: 14px;
+            align-items: baseline;
+            padding-bottom: 9px;
+            border-bottom: 1px dashed #bdd4e8;
+        }
+        .info-item:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+        .info-label {
+            font-weight: 600;
+            color: #1f3a5f;
+        }
+        .info-value {
+            color: #2a5298;
+            font-weight: 700;
+            font-family: monospace;
+            font-size: 15px;
+        }
+        
+        .result-highlight {
+            background: #fff7e5;
+            padding: 16px;
+            border-radius: 20px;
+            border-left: 6px solid #f4b942;
+            margin-top: 12px;
+        }
+        
+        .formula-box {
+            background: rgba(244, 185, 66, 0.08);
+            padding: 16px 20px;
+            border-radius: 20px;
+            border: 1px solid rgba(244, 185, 66, 0.3);
+        }
+        .formula-box h3 {
+            color: #c97e0a;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        .formula {
+            font-family: 'Monaco', monospace;
+            font-size: 12.5px;
+            color: #2c3e50;
+            line-height: 1.55;
+        }
+        @media (max-width: 780px) {
+            .container { padding: 20px; }
+            .content { grid-template-columns: 1fr; gap: 28px; }
+        }
+        .warning-note {
+            font-size: 11px;
+            color: #e67e22;
+            margin-top: 6px;
+            text-align: center;
+        }
+        .legend {
+            display: flex;
+            gap: 16px;
+            justify-content: center;
+            margin-top: 12px;
+            font-size: 11px;
+        }
+        .legend span {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .auto-note {
+            font-size: 10px;
+            color: #2a6d2f;
+            background: #eaf7e6;
+            display: inline-block;
+            border-radius: 20px;
+            padding: 2px 10px;
+            margin-left: 8px;
+            vertical-align: middle;
+            font-weight: normal;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🏟️ 跑道形组合图形 · 周长守恒变换求解</h1>
+    
+    <div class="content">
+        <!-- 左侧画布: 基于变换前参数绘制跑道(内侧线实线+外侧线实线+中间虚线) -->
+        <div class="canvas-wrapper">
+            <canvas id="trackCanvas" width="800" height="450" style="max-width:100%; height:auto; background:#fff; border-radius: 20px;"></canvas>
+        </div>
+        
+        <!-- 右侧控制区 -->
+        <div class="controls">
+            <!-- 变换前原始图形参数 -->
+            <div class="param-card">
+                <div class="param-title">
+                    🔄 变换前原始跑道 (内侧线)
+                </div>
+                <div class="control-group">
+                    <label>📐 内侧半圆半径 r₁ (cm)</label>
+                    <select id="preRadiusSelect">
+                        <option value="15">15 cm</option>
+                        <option value="22">22 cm</option>
+                        <option value="25" selected>25 cm</option>
+                        <option value="50">50 cm</option>
+                    </select>
+                </div>
+                <div class="control-group">
+                    <label>📏 直道长度 L₁ (cm)</label>
+                    <select id="preLineSelect"></select>
+                </div>
+                <div class="control-group">
+                    <label>🟫 跑道宽度 d₁ (cm) &nbsp; (内外侧线间距)</label>
+                    <select id="preDSelect">
+                        <!-- 动态填充1~15 -->
+                    </select>
+                </div>
+                <div class="warning-note">
+                    ✅ 内侧线 + 外侧线实线 | 中间虚线为周长计算基准线
+                </div>
+            </div>
+            
+            <!-- 变换后目标图形 (跑道宽度自动跟随原始宽度 d₁) -->
+            <div class="param-card">
+                <div class="param-title">
+                    ✨ 变换后目标图形
+                    <span class="auto-note">⚡ d₂ 自动跟随 d₁</span>
+                </div>
+                <div class="control-group">
+                    <label>🎯 变换后内侧半径 r₂ (cm)</label>
+                    <input type="number" id="postRadiusInput" placeholder="输入半径(cm)" value="35" step="1" min="1">
+                </div>
+                <div class="control-group">
+                    <label>📏 变换后跑道宽度 d₂ (cm) &nbsp; <span style="font-weight:normal; font-size:11px;">(同步原始宽度)</span></label>
+                    <!-- 改为只读文本框，值跟随 preDSelect 变化 -->
+                    <input type="text" id="postDDisplay" readonly value="8" style="background:#f5f7fb; cursor:default;">
+                </div>
+                <button id="calculateBtn">⚡ 计算变换后的直道长度 L₂</button>
+                <div class="result-highlight" id="resultPanel">
+                    <div style="display: flex; justify-content: space-between; align-items: baseline;">
+                        <span style="font-weight:700;">📐 变换后直道长度 L₂ :</span>
+                        <span id="resultLineLength" style="font-size: 26px; font-weight:800; color:#d45a1a;">--</span>
+                    </div>
+                    <div style="font-size:11px; margin-top: 6px;">基于中间虚线周长（基准周长）不变 &nbsp;|&nbsp; d₂ ≡ d₁</div>
+                </div>
+            </div>
+            
+            <!-- 实时数据面板 -->
+            <div class="info-box">
+                <div class="info-item"><span class="info-label">🏁 基准周长 P (虚线一圈) :</span><span class="info-value" id="fixedPerimeter">--</span></div>
+                <div class="info-item"><span class="info-label">🔵 变换前 r₁ / d₁ / L₁ :</span><span class="info-value" id="displayPreParams">--</span></div>
+                <div class="info-item"><span class="info-label">🔶 变换后 r₂ / d₂ :</span><span class="info-value" id="displayPostParams">--</span></div>
+                <div class="info-item"><span class="info-label">📏 变换后直道 L₂ :</span><span class="info-value" id="displayPostL" style="color:#e67e22;">--</span></div>
+            </div>
+            
+            <div class="formula-box">
+                <h3>📐 跑道周长公式 (基准中线)</h3>
+                <div class="formula">
+                    基准周长 P = 2·L + 2·π·(R + d/2) <br>
+                    其中 R = 内侧半径 , d = 跑道宽度 <br>
+                    变换后 L₂ = [P - 2·π·(r₂ + d₂/2)] / 2 <br>
+                    <span style="color:#e67e22;">✔ 内外侧实线 · 中间虚线为周长基准 &nbsp;|&nbsp; 变换后 d₂ ≡ 原始 d₁</span>
+                </div>
+            </div>
+            <div class="legend">
+                <span style="color:#1f6392;">━━ 内侧线</span>
+                <span style="color:#8b5a2b;">━━ 外侧线</span>
+                <span style="color:#e67e22; border-bottom: 2px dashed;">- - - 中线(虚线)</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // ---------- DOM 元素 ----------
+        const canvas = document.getElementById('trackCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        const preRadiusSelect = document.getElementById('preRadiusSelect');
+        const preLineSelect = document.getElementById('preLineSelect');
+        const preDSelect = document.getElementById('preDSelect');
+        const postRadiusInput = document.getElementById('postRadiusInput');
+        // 新：只读显示变换后宽度的文本框 (d₂自动跟随 preDSelect)
+        const postDDisplay = document.getElementById('postDDisplay');
+        const calculateBtn = document.getElementById('calculateBtn');
+        
+        const fixedPerimeterSpan = document.getElementById('fixedPerimeter');
+        const displayPreParamsSpan = document.getElementById('displayPreParams');
+        const displayPostParamsSpan = document.getElementById('displayPostParams');
+        const displayPostLSpan = document.getElementById('displayPostL');
+        const resultLineLengthSpan = document.getElementById('resultLineLength');
+        
+        // ---------- 全局状态 ----------
+        let currentPreR = 25;       // 内侧半径 cm
+        let currentPreL = 800;      // 直道长度 cm
+        let currentPreD = 8;        // 跑道宽度 d (内外线间距) cm
+        
+        let fixedPerimeter = 0;      // 基准周长 (中间虚线周长)
+        
+        // ---------- 辅助函数 ----------
+        function populateLineSelect() {
+            const start = 300, end = 2500;
+            preLineSelect.innerHTML = '';
+            for (let val = start; val <= end; val += 10) {
+                const option = document.createElement('option');
+                option.value = val;
+                option.textContent = `${val} cm`;
+                if (val === 800) option.selected = true;
+                preLineSelect.appendChild(option);
+            }
+        }
+        
+        function populateDSelect() {
+            // 1 ~ 15 cm 整数下拉
+            preDSelect.innerHTML = '';
+            for (let d = 1; d <= 15; d++) {
+                const option = document.createElement('option');
+                option.value = d;
+                option.textContent = `${d} cm`;
+                if (d === 8) option.selected = true;
+                preDSelect.appendChild(option);
+            }
+        }
+        
+        // 更新只读的变换后跑道宽度显示 (d₂ 完全跟随原始 d₁)
+        function updatePostDDisplay() {
+            if (postDDisplay) {
+                postDDisplay.value = currentPreD.toFixed(1) + " cm";
+            }
+        }
+        
+        // 更新基准周长 (基于变换前内侧半径R, 直道L, 宽度d)
+        function updateFixedPerimeter() {
+            // 基准半径 = R + d/2
+            const baseRadius = currentPreR + currentPreD / 2;
+            fixedPerimeter = 2 * currentPreL + 2 * Math.PI * baseRadius;
+            return fixedPerimeter;
+        }
+        
+        // 根据变换后半径 r2 和宽度 d2 (此处d2强制取currentPreD) 计算 L2
+        function computePostLineLength(r2, d2) {
+            if (isNaN(r2) || r2 <= 0 || isNaN(d2) || d2 <= 0) return null;
+            const baseRadius2 = r2 + d2 / 2;
+            const numerator = fixedPerimeter - 2 * Math.PI * baseRadius2;
+            const L2 = numerator / 2;
+            return L2;
+        }
+        
+        // 获取当前变换后的宽度 (始终跟随原始宽度)
+        function getCurrentPostD() {
+            return currentPreD;
+        }
+        
+        // 更新右侧信息面板 + 计算结果样式 (d2 强制使用跟随后的宽度)
+        function updateInfoPanel(r2, d2, calculatedL2) {
+            // 变换前显示
+            displayPreParamsSpan.innerHTML = `${currentPreR.toFixed(1)} cm / d₁=${currentPreD.toFixed(1)} cm / L₁=${currentPreL.toFixed(1)} cm`;
+            fixedPerimeterSpan.textContent = fixedPerimeter.toFixed(2) + " cm";
+            
+            if (r2 !== null && !isNaN(r2) && d2 !== null && !isNaN(d2)) {
+                displayPostParamsSpan.innerHTML = `${r2.toFixed(2)} cm / d₂=${d2.toFixed(2)} cm`;
+            } else {
+                displayPostParamsSpan.innerHTML = "—— / ——";
+            }
+            
+            if (calculatedL2 !== null && !isNaN(calculatedL2)) {
+                const L2val = calculatedL2;
+                displayPostLSpan.textContent = L2val >= 0 ? `${L2val.toFixed(2)} cm` : `${L2val.toFixed(2)} cm (负值无效)`;
+                resultLineLengthSpan.innerHTML = L2val >= 0 ? `${L2val.toFixed(2)} <span style="font-size:14px;">cm</span>` : `${L2val.toFixed(2)} cm <span style="font-size:12px;">(周长不足)</span>`;
+                if (L2val < 0) {
+                    resultLineLengthSpan.style.color = "#c0392b";
+                    displayPostLSpan.style.color = "#e74c3c";
+                } else {
+                    resultLineLengthSpan.style.color = "#2c6e2c";
+                    displayPostLSpan.style.color = "#2a5298";
+                }
+            } else {
+                displayPostLSpan.textContent = "--";
+                resultLineLengthSpan.innerHTML = "--";
+                resultLineLengthSpan.style.color = "#d35400";
+            }
+        }
+        
+        // ---------- 核心绘图：跑道形 (内侧线实线, 外侧线实线, 中间一圈虚线) ----------
+        function drawTrack() {
+            if (!ctx) return;
+            const R = currentPreR;          // 内侧半径
+            const L = currentPreL;          // 直道长 (左右圆心距)
+            const d = currentPreD;          // 跑道宽度
+            
+            const R_outer = R + d;           // 外侧半径
+            const R_mid = R + d / 2;         // 中间虚线半径
+            
+            // 计算画布自适应大小 (保证外侧完整显示)
+            const marginX = 80;
+            const marginY = 80;
+            const totalWidthNeeded = L + 2 * Math.max(R_outer, R_mid) + 2 * marginX;
+            const totalHeightNeeded = 2 * Math.max(R_outer, R_mid) + 2 * marginY;
+            let canvasWidth = Math.max(650, totalWidthNeeded);
+            let canvasHeight = Math.max(380, totalHeightNeeded);
+            canvas.width = canvasWidth;
+            canvas.height = canvasHeight;
+            canvas.style.width = '100%';
+            canvas.style.height = 'auto';
+            
+            // 清空背景
+            ctx.clearRect(0, 0, canvasWidth, canvasHeight);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+            
+            // 圆心 Y 坐标
+            const centerY = canvasHeight / 2;
+            // 左圆心 X, 右圆心 X (圆心距 = L)
+            const leftCenterX = marginX + R_outer;    // 留白保证外侧圆弧不超出
+            const rightCenterX = leftCenterX + L;
+            
+            // 辅助虚线中轴线 (水平)
+            ctx.save();
+            ctx.beginPath();
+            ctx.strokeStyle = '#a0b6d9';
+            ctx.setLineDash([6, 8]);
+            ctx.lineWidth = 1;
+            ctx.moveTo(0, centerY);
+            ctx.lineTo(canvasWidth, centerY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            // 定义绘制半圆弧和直线的通用函数 (避免重复)
+            function drawSemiCircle(cx, cy, radius, startAngle, endAngle, clockwise, style, lineWidth, isDash=false) {
+                ctx.beginPath();
+                ctx.arc(cx, cy, radius, startAngle, endAngle, clockwise);
+                if (isDash) ctx.setLineDash([8, 6]);
+                else ctx.setLineDash([]);
+                ctx.strokeStyle = style;
+                ctx.lineWidth = lineWidth;
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+            
+            function drawHorizontalLine(x1, x2, y, style, lineWidth, isDash=false) {
+                ctx.beginPath();
+                ctx.moveTo(x1, y);
+                ctx.lineTo(x2, y);
+                if (isDash) ctx.setLineDash([8, 6]);
+                else ctx.setLineDash([]);
+                ctx.strokeStyle = style;
+                ctx.lineWidth = lineWidth;
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+            
+            // ----- 先绘制中间虚线层 (基准线) -----
+            const midTopY = centerY - R_mid;
+            const midBottomY = centerY + R_mid;
+            drawSemiCircle(leftCenterX, centerY, R_mid, Math.PI/2, 3*Math.PI/2, false, '#e67e22', 2.5, true);
+            drawSemiCircle(rightCenterX, centerY, R_mid, -Math.PI/2, Math.PI/2, false, '#e67e22', 2.5, true);
+            drawHorizontalLine(leftCenterX, rightCenterX, midTopY, '#e67e22', 2.5, true);
+            drawHorizontalLine(leftCenterX, rightCenterX, midBottomY, '#e67e22', 2.5, true);
+            
+            // ----- 绘制内侧实线 (深蓝) -----
+            const innerTopY = centerY - R;
+            const innerBottomY = centerY + R;
+            drawSemiCircle(leftCenterX, centerY, R, Math.PI/2, 3*Math.PI/2, false, '#1f6392', 3.2, false);
+            drawSemiCircle(rightCenterX, centerY, R, -Math.PI/2, Math.PI/2, false, '#1f6392', 3.2, false);
+            drawHorizontalLine(leftCenterX, rightCenterX, innerTopY, '#1f6392', 3.2, false);
+            drawHorizontalLine(leftCenterX, rightCenterX, innerBottomY, '#1f6392', 3.2, false);
+            
+            // ----- 绘制外侧实线 (咖啡/深赭) -----
+            const outerTopY = centerY - R_outer;
+            const outerBottomY = centerY + R_outer;
+            drawSemiCircle(leftCenterX, centerY, R_outer, Math.PI/2, 3*Math.PI/2, false, '#9b6a3c', 3.2, false);
+            drawSemiCircle(rightCenterX, centerY, R_outer, -Math.PI/2, Math.PI/2, false, '#9b6a3c', 3.2, false);
+            drawHorizontalLine(leftCenterX, rightCenterX, outerTopY, '#9b6a3c', 3.2, false);
+            drawHorizontalLine(leftCenterX, rightCenterX, outerBottomY, '#9b6a3c', 3.2, false);
+            
+            // 额外标注文字
+            ctx.font = "500 12px 'Segoe UI'";
+            ctx.fillStyle = "#2c3e50";
+            ctx.shadowBlur = 0;
+            ctx.fillText(`内侧半径 r₁ = ${R.toFixed(1)} cm`, leftCenterX - 35, centerY - R - 6);
+            ctx.fillStyle = "#b45f2b";
+            ctx.fillText(`外侧半径 R+ d = ${(R+d).toFixed(1)} cm`, leftCenterX - 45, centerY - R_outer - 4);
+            ctx.fillStyle = "#e67e22";
+            ctx.fillText(`基准中线半径 = ${(R + d/2).toFixed(1)} cm`, leftCenterX + 15, centerY - R_mid - 10);
+            ctx.fillStyle = "#1f3a5f";
+            ctx.font = "bold 12px monospace";
+            ctx.fillText(`直道 L₁ = ${L.toFixed(1)} cm`, (leftCenterX + rightCenterX)/2 - 50, centerY - R_outer - 12);
+            ctx.fillStyle = "#8b5a2b";
+            ctx.fillText(`d = ${d.toFixed(1)} cm`, leftCenterX + R_outer + 5, centerY + 5);
+            
+            // 标记圆心
+            ctx.beginPath();
+            ctx.fillStyle = "#a5b9d4";
+            ctx.arc(leftCenterX, centerY, 3, 0, 2*Math.PI);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(rightCenterX, centerY, 3, 0, 2*Math.PI);
+            ctx.fill();
+        }
+        
+        // ----- 核心刷新：同步参数、更新周长、重绘图形、自动计算变换结果 (宽度自动跟随)-----
+        function refreshAllAndAutoCompute() {
+            // 获取最新变换前参数
+            currentPreR = parseFloat(preRadiusSelect.value);
+            currentPreL = parseFloat(preLineSelect.value);
+            currentPreD = parseFloat(preDSelect.value);
+            if (isNaN(currentPreR)) currentPreR = 25;
+            if (isNaN(currentPreL)) currentPreL = 800;
+            if (isNaN(currentPreD)) currentPreD = 8;
+            
+            // 更新只读显示 d₂ (跟随)
+            updatePostDDisplay();
+            
+            // 更新基准周长
+            updateFixedPerimeter();
+            
+            // 重绘跑道图形 (基于变换前)
+            drawTrack();
+            
+            // 获取变换后目标 r2，d₂ 使用 currentPreD（完全跟随原始宽度）
+            let r2 = parseFloat(postRadiusInput.value);
+            let d2 = getCurrentPostD();   // 关键改动：变换后宽度强制等于原始宽度
+            
+            if (isNaN(r2) || r2 <= 0) {
+                updateInfoPanel(null, null, null);
+                return;
+            }
+            if (isNaN(d2) || d2 <= 0) d2 = 1;
+            const L2 = computePostLineLength(r2, d2);
+            updateInfoPanel(r2, d2, L2);
+        }
+        
+        // 手动计算 (同样遵循 d₂ 完全跟随)
+        function manualCalculate() {
+            // 确保变换前参数为最新
+            currentPreR = parseFloat(preRadiusSelect.value);
+            currentPreL = parseFloat(preLineSelect.value);
+            currentPreD = parseFloat(preDSelect.value);
+            if (isNaN(currentPreR)) currentPreR = 25;
+            if (isNaN(currentPreL)) currentPreL = 800;
+            if (isNaN(currentPreD)) currentPreD = 8;
+            
+            // 同步显示
+            updatePostDDisplay();
+            updateFixedPerimeter();
+            drawTrack();   // 基于最新变换前参数刷新图形
+            
+            let r2 = parseFloat(postRadiusInput.value);
+            let d2 = getCurrentPostD();    // 强制使用跟随后的宽度
+            
+            if (isNaN(r2) || r2 <= 0) {
+                alert("请输入有效的变换后内侧半径 (>0)");
+                updateInfoPanel(null, null, null);
+                return;
+            }
+            if (isNaN(d2) || d2 <= 0) {
+                // 理论不会触发，因为d2跟随原始有效宽度
+                alert("变换后跑道宽度自动同步原始宽度，无效宽度");
+                updateInfoPanel(null, null, null);
+                return;
+            }
+            const L2 = computePostLineLength(r2, d2);
+            updateInfoPanel(r2, d2, L2);
+            if (L2 !== null && L2 < 0) {
+                resultLineLengthSpan.innerHTML = `${L2.toFixed(2)} cm (周长不足，负值无法构成跑道)`;
+                displayPostLSpan.textContent = `${L2.toFixed(2)} cm (无效)`;
+            } else if(L2 !== null) {
+                resultLineLengthSpan.style.color = "#2c6e2c";
+            }
+        }
+        
+        // 变换前任意参数变化时自动更新 (并且同步d₂显示)
+        function onPreChange() {
+            // 先同步当前下拉栏数值
+            currentPreD = parseFloat(preDSelect.value);
+            updatePostDDisplay();    // 实时更新只读文本框
+            refreshAllAndAutoCompute();
+        }
+        
+        // ----- 初始化下拉框及事件绑定 -----
+        function init() {
+            populateLineSelect();      // 300~2500, 默认800
+            populateDSelect();         // 1~15, 默认8
+            // 设置初始预选值: 半径25, L=800, d=8
+            currentPreR = 25;
+            currentPreL = 800;
+            currentPreD = 8;
+            preRadiusSelect.value = "25";
+            preLineSelect.value = "800";
+            preDSelect.value = "8";
+            // 变换后默认半径35，宽度显示跟随d1=8
+            postRadiusInput.value = "35";
+            updatePostDDisplay();      // 初始同步显示
+            
+            updateFixedPerimeter();
+            drawTrack();
+            // 初次计算结果 (使用跟随宽度)
+            let initR2 = parseFloat(postRadiusInput.value);
+            let initD2 = getCurrentPostD();
+            if (!isNaN(initR2) && initR2>0 && !isNaN(initD2) && initD2>0) {
+                const L2init = computePostLineLength(initR2, initD2);
+                updateInfoPanel(initR2, initD2, L2init);
+            } else {
+                updateInfoPanel(null, null, null);
+            }
+        }
+        
+        // ----- 事件绑定 ------
+        preRadiusSelect.addEventListener('change', onPreChange);
+        preLineSelect.addEventListener('change', onPreChange);
+        preDSelect.addEventListener('change', () => {
+            // 宽度变化：更新显示并刷新全部计算
+            updatePostDDisplay();
+            onPreChange();
+        });
+        calculateBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            manualCalculate();
+        });
+        postRadiusInput.addEventListener('keypress', (e) => { if(e.key === 'Enter') manualCalculate(); });
+        // 保证宽度联动在任意直接修改原始下拉时都更新变换后显示
+        window.addEventListener('resize', () => { drawTrack(); });
+        
+        init();
+    })();
+</script>
+</body>
+</html>
